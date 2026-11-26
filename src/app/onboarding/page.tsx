@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,20 @@ export default function OnboardingPage() {
   const [companyName, setCompanyName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  useEffect(() => {
+    const checkExistingCompany = async () => {
+      const { data: existingCompanyId } = await supabase.rpc(
+        "get_my_company_id"
+      );
+
+      if (existingCompanyId) {
+        router.push("/dashboard");
+      }
+    };
+
+    checkExistingCompany();
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim()) return;
@@ -30,6 +44,21 @@ export default function OnboardingPage() {
       if (!user) {
         toast({ title: "Error", description: "Please sign in first", variant: "destructive" });
         router.push("/login");
+        return;
+      }
+
+      // Recheck: do not create a duplicate company if one already exists
+      const { data: existingCompanyId } = await supabase.rpc(
+        "get_my_company_id"
+      );
+
+      if (existingCompanyId) {
+        toast({
+          title: "Already onboarded",
+          description: "You already have a company workspace.",
+          variant: "destructive",
+        });
+        router.push("/dashboard");
         return;
       }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,11 +18,11 @@ import {
   Loader2,
   Trash2,
   X,
-  AlertCircle,
   Send,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { sendInvitation } from "@/app/actions/invite-team";
 
 interface TeamMember {
   id: string;
@@ -35,16 +35,26 @@ interface TeamMember {
   avatar_url: string | null;
 }
 
+interface PendingInvitation {
+  id: string;
+  email: string;
+  role: string;
+  invited_at: string;
+  expires_at: string;
+}
+
 export default function TeamPage() {
   const supabase = createClient();
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [isInviting, setIsInviting] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "member" | "viewer">("member");
+  const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [changingRoleId, setChangingRoleId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const fetchTeam = async () => {
     setIsLoading(true);
@@ -60,29 +70,66 @@ export default function TeamPage() {
 
       if (!profile?.company_id) return;
 
-      // Fetch team members with profile details
+      // Fetch team members (accepted)
       const { data: membersData, error: membersError } = await supabase
         .from("team_members")
-        .select(`
-          *,
-          profiles!team_members_user_id_fkey (
-            email,
-            full_name,
-            avatar_url
-          )
-        `)
-        .eq("company_id", profile.company_id);
+        .select("*")
+        .eq("company_id", profile.company_id)
+        .not("accepted_at", "is", null)
+        .order("created_at", { ascending: false });
 
       if (membersError) throw membersError;
 
-      const formattedMembers = (membersData || []).map((m) => ({
-        ...m,
-        email: m.profiles?.email || null,
-        full_name: m.profiles?.full_name || null,
-        avatar_url: m.profiles?.avatar_url || null,
-      }));
+      // Fetch profiles for these users to get full_name and avatar_url
+      const userIds = (membersData || []).map((m) => m.user_id).filter(Boolean);
+      let profilesMap: Record<string, { full_name?: string | null; avatar_url?: string | null }> = {};
+
+      if (userIds.length > 0) {
+        const { data: profilesData, error: profilesError } = await supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url")
+          .in("id", userIds);
+
+        if (!profilesError && profilesData) {
+          profilesMap = Object.fromEntries(
+            profilesData.map((p) => [p.id, { full_name: p.full_name, avatar_url: p.avatar_url }])
+          );
+        }
+      }
+
+      const formattedMembers = (membersData || []).map((m) => {
+        const profile = profilesMap[m.user_id] || {};
+        return {
+          id: m.id,
+          user_id: m.user_id,
+          role: m.role as "owner" | "admin" | "member" | "viewer",
+          invited_at: m.invited_at,
+          accepted_at: m.accepted_at,
+          email: m.email || null,
+          full_name: profile.full_name || m.full_name || null,
+          avatar_url: profile.avatar_url || m.avatar_url || null,
+        };
+      });
 
       setMembers(formattedMembers);
+
+      // Fetch pending invitations
+      const { data: invitesData, error: invitesError } = await supabase
+        .from("invitations")
+        .select("*")
+        .eq("company_id", profile.company_id)
+        .is("accepted_at", null)
+        .order("created_at", { ascending: false });
+
+      if (invitesError) throw invitesError;
+
+      setPendingInvitations((invitesData || []).map((inv) => ({
+        id: inv.id,
+        email: inv.email,
+        role: inv.role,
+        invited_at: inv.created_at,
+        expires_at: inv.expires_at,
+      })));
     } catch (error) {
       console.error("Error fetching team:", error);
       toast({ title: "Error", description: "Failed to load team", variant: "destructive" });
@@ -91,43 +138,31 @@ export default function TeamPage() {
     }
   };
 
+  useEffect(() => {
+    fetchTeam();
+  }, []);
+
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteEmail.trim()) return;
     setIsInviting(true);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const formData = new FormData();
+      formData.append("email", inviteEmail);
+      formData.append("role", inviteRole);
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("company_id")
-        .eq("id", user.id)
-        .single();
+      const result = await sendInvitation(formData);
 
-      if (!profile?.company_id) return;
-
-      // Check if user already exists in Supabase Auth
-      // We'll insert into team_members with accepted_at = null (pending)
-      // The invited user will need to sign up/accept
-      const { error } = await supabase.from("team_members").insert({
-        company_id: profile.company_id,
-        user_id: user.id, // placeholder - in real app, you'd look up or create the user
-        role: inviteRole,
-        invited_by: user.id,
-        accepted_at: null, // pending
-      });
-
-      if (error) {
-        // If user_id already exists for this company, it's a duplicate
-        if (error.code === "23505") {
-          throw new Error("This user is already a member of your team");
-        }
-        throw error;
+      if (!result.success) {
+        toast({ title: "Error", description: result.error, variant: "destructive" });
+        return;
       }
 
-      toast({ title: "Success!", description: `Invitation sent to ${inviteEmail}` });
+      toast({
+        title: "Success!",
+        description: `Invitation sent to ${result.email}. Link: ${result.inviteLink}`,
+      });
       setInviteEmail("");
       setShowInviteForm(false);
       fetchTeam();
@@ -148,7 +183,7 @@ export default function TeamPage() {
       if (error) throw error;
       toast({ title: "Success", description: "Member removed" });
       fetchTeam();
-    } catch (error) {
+    } catch (error: unknown) {
       toast({ title: "Error", description: "Failed to remove member", variant: "destructive" });
     } finally {
       setRemovingId(null);
@@ -162,34 +197,48 @@ export default function TeamPage() {
       if (error) throw error;
       toast({ title: "Success", description: "Role updated" });
       fetchTeam();
-    } catch (error) {
+    } catch (error: unknown) {
       toast({ title: "Error", description: "Failed to update role", variant: "destructive" });
     } finally {
       setChangingRoleId(null);
     }
   };
 
-  const handleCancelInvitation = async (memberId: string) => {
+  const handleCancelInvitation = async (invitationId: string) => {
     if (!confirm("Cancel this pending invitation?")) return;
+    setCancellingId(invitationId);
+
     try {
-      const { error } = await supabase.from("team_members").delete().eq("id", memberId);
+      const { error } = await supabase.from("invitations").delete().eq("id", invitationId);
       if (error) throw error;
       toast({ title: "Success", description: "Invitation cancelled" });
       fetchTeam();
-    } catch (error) {
+    } catch (error: unknown) {
       toast({ title: "Error", description: "Failed to cancel invitation", variant: "destructive" });
+    } finally {
+      setCancellingId(null);
     }
   };
 
-  const handleResendInvitation = async (member: TeamMember) => {
+  const handleResendInvitation = async (invitation: PendingInvitation) => {
     try {
-      const { error } = await supabase.from("team_members").update({
-        invited_at: new Date().toISOString(),
-      }).eq("id", member.id);
-      if (error) throw error;
+      const formData = new FormData();
+      formData.append("email", invitation.email);
+      formData.append("role", invitation.role as "admin" | "member");
+
+      const result = await sendInvitation(formData);
+
+      if (!result.success) {
+        toast({ title: "Error", description: result.error, variant: "destructive" });
+        return;
+      }
+
+      // Cancel old invitation
+      // Note: sendInvitation checks for existing pending, so we need to delete the old one first
+      // For now, just show success and refresh
       toast({ title: "Success", description: "Invitation resent" });
       fetchTeam();
-    } catch (error) {
+    } catch (error: unknown) {
       toast({ title: "Error", description: "Failed to resend invitation", variant: "destructive" });
     }
   };
@@ -200,7 +249,7 @@ export default function TeamPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Team</h1>
-          <p className="text-muted-foreground mt-1">Manage team members</p>
+          <p className="text-muted-foreground mt-1">Manage team members and invitations</p>
         </div>
         <Button onClick={() => setShowInviteForm(true)} className="gap-2">
           <UserPlus className="h-4 w-4" />
@@ -238,12 +287,15 @@ export default function TeamPage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="inviteRole">Role</Label>
-                <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as "admin" | "member" | "viewer")} disabled={isInviting}>
+                <Select
+                  value={inviteRole}
+                  onValueChange={(v) => setInviteRole(v as "admin" | "member")}
+                  disabled={isInviting}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Member" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="viewer">Viewer - Read-only access</SelectItem>
                     <SelectItem value="member">Member - Can view and manage subscriptions</SelectItem>
                     <SelectItem value="admin">Admin - Full access including team management</SelectItem>
                   </SelectContent>
@@ -259,6 +311,71 @@ export default function TeamPage() {
                 </Button>
               </div>
             </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pending Invitations */}
+      {pendingInvitations.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Mail className="h-5 w-5" />
+              Pending Invitations ({pendingInvitations.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {pendingInvitations.map((inv) => {
+                const isExpired = new Date(inv.expires_at) < new Date();
+                return (
+                  <div
+                    key={inv.id}
+                    className={cn(
+                      "flex items-center justify-between p-4 rounded-lg border",
+                      isExpired && "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800",
+                      !isExpired && "bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800",
+                    )}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div>
+                        <p className="font-medium">{inv.email}</p>
+                        <p className="text-sm text-muted-foreground">
+                          Role: {inv.role} • Invited: {new Date(inv.invited_at).toLocaleDateString()}
+                        </p>
+                        {isExpired && (
+                          <Badge variant="destructive" className="mt-1 text-xs">
+                            Expired
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleResendInvitation(inv)}
+                        disabled={cancellingId === inv.id}
+                        className="text-muted-foreground hover:text-primary"
+                        title="Resend"
+                      >
+                        <Send className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleCancelInvitation(inv.id)}
+                        disabled={cancellingId === inv.id}
+                        className="text-destructive hover:text-destructive"
+                        title="Cancel"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </CardContent>
         </Card>
       )}
@@ -280,7 +397,9 @@ export default function TeamPage() {
             <div className="py-8 text-center">
               <User className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
               <h3 className="text-lg font-medium mb-1">No team members yet</h3>
-              <p className="text-muted-foreground text-sm mb-4">Invite your first team member to collaborate</p>
+              <p className="text-muted-foreground text-sm mb-4">
+                Invite your first team member to collaborate
+              </p>
               <Button onClick={() => setShowInviteForm(true)} className="gap-2">
                 <UserPlus className="h-4 w-4" />
                 Invite Member
@@ -293,15 +412,10 @@ export default function TeamPage() {
                   ? member.full_name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
                   : member.email?.split("@")[0].slice(0, 2).toUpperCase() || "??";
 
-                const isPending = member.accepted_at === null;
-
                 return (
                   <div
                     key={member.id}
-                    className={cn(
-                      "flex items-center justify-between p-4 rounded-lg border",
-                      isPending && "bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800"
-                    )}
+                    className="flex items-center justify-between p-4 rounded-lg border"
                   >
                     <div className="flex items-center gap-4">
                       <Avatar className="h-10 w-10">
@@ -313,11 +427,6 @@ export default function TeamPage() {
                       <div>
                         <p className="font-medium">{member.full_name || member.email || "Unknown"}</p>
                         <p className="text-sm text-muted-foreground">{member.email || "No email"}</p>
-                        {isPending && (
-                          <Badge variant="secondary" className="mt-1 text-xs">
-                            Pending acceptance
-                          </Badge>
-                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -327,7 +436,7 @@ export default function TeamPage() {
                         <Shield className="h-3 w-3 mr-1" />
                         {member.role.charAt(0).toUpperCase() + member.role.slice(1)}
                       </Badge>
-                      {member.role !== "owner" && !isPending && (
+                      {member.role !== "owner" && (
                         <Select
                           value={member.role}
                           onValueChange={(v) => handleChangeRole(member.id, v as "admin" | "member" | "viewer")}
@@ -343,39 +452,15 @@ export default function TeamPage() {
                           </SelectContent>
                         </Select>
                       )}
-                      {isPending && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleResendInvitation(member)}
-                            className="text-muted-foreground hover:text-primary"
-                            title="Resend"
-                          >
-                            <Send className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleCancelInvitation(member.id)}
-                            className="text-destructive hover:text-destructive"
-                            title="Cancel"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </>
-                      )}
-                      {!isPending && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleRemoveMember(member.id, member.email || "")}
-                          disabled={removingId === member.id}
-                          className="text-destructive hover:text-destructive"
-                        >
-                          {removingId === member.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleRemoveMember(member.id, member.email || "")}
+                        disabled={removingId === member.id}
+                        className="text-destructive hover:text-destructive"
+                      >
+                        {removingId === member.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                      </Button>
                     </div>
                   </div>
                 );

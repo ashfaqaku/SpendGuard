@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -142,6 +142,10 @@ function SubscriptionsView() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchSubscriptions();
+  }, []);
 
   // Handle add subscription
   const handleAddSubscription = async (e: React.FormEvent) => {

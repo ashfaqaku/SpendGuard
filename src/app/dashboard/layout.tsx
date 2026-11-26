@@ -25,22 +25,43 @@ export default async function DashboardLayout({
     redirect("/login?redirectTo=/dashboard");
   }
 
-  // Get user's company
-  const { data: userData } = await supabase
-    .from("profiles")
-    .select("company_id, role")
-    .eq("id", user.id)
-    .single();
+  // Get user's company_id via SECURITY DEFINER function (bypasses RLS)
+  const { data: rpcCompanyId, error: rpcError } = await supabase.rpc(
+    "get_my_company_id"
+  );
 
-  if (!userData?.company_id) {
+  let companyId: string | null = rpcCompanyId ?? null;
+
+  // Fallback: direct authenticated query against profiles if RPC returns null
+  if (!companyId) {
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("company_id")
+      .eq("id", user.id)
+      .single();
+
+    if (profileData?.company_id) {
+      companyId = profileData.company_id;
+    }
+  }
+
+  if (!companyId) {
     redirect("/onboarding");
   }
+
+  // Get user's role from team_members (role lives there, not in profiles)
+  const { data: memberData } = await supabase
+    .from("team_members")
+    .select("role")
+    .eq("company_id", companyId)
+    .eq("user_id", user.id)
+    .single();
 
   return (
     <div className="min-h-screen bg-background">
       <DashboardSidebar
         user={{ email: user.email ?? "", user_metadata: user.user_metadata }}
-        userRole={userData.role}
+        userRole={memberData?.role ?? "member"}
       />
       <div className="lg:pl-64">
         <DashboardHeader user={{ email: user.email ?? "", user_metadata: user.user_metadata }} />

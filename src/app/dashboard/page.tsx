@@ -23,17 +23,21 @@ export default async function DashboardPage() {
     redirect("/login?redirectTo=/dashboard");
   }
 
-  const { data: userData } = await supabase
-    .from("profiles")
-    .select("company_id, role")
-    .eq("id", user.id)
-    .single();
+  // Get user's company_id via SECURITY DEFINER function (bypasses RLS)
+  const { data: rpcCompanyId, error: rpcError } = await supabase.rpc(
+    "get_my_company_id"
+  );
 
-  if (!userData?.company_id) {
+  if (rpcError) {
+    console.error("Failed to load company_id:", rpcError.message);
     redirect("/onboarding");
   }
 
-  const companyId = userData.company_id;
+  if (!rpcCompanyId) {
+    redirect("/onboarding");
+  }
+
+  const companyId = rpcCompanyId;
 
   // Fetch dashboard data in parallel
   const [

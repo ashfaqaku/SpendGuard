@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +26,8 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { uploadInvoice } from "@/app/actions/invoice-upload";
+import { extractInvoice } from "@/app/actions/extract-invoice";
 
 interface InvoiceUpload {
   id: string;
@@ -48,6 +51,7 @@ interface InvoiceUpload {
 
 export default function InvoicesPage() {
   const supabase = createClient();
+  const router = useRouter();
   const [uploads, setUploads] = useState<InvoiceUpload[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
@@ -86,93 +90,81 @@ export default function InvoicesPage() {
     }
   };
 
+  useEffect(() => {
+    fetchUploads();
+  }, []);
+
   const handleFileUpload = async (files: FileList) => {
+    console.error("[INVOICE_DIAG] handler_started");
     const file = files[0];
     if (!file) return;
-
-    // Validate file type
-    const allowedTypes = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
-    if (!allowedTypes.includes(file.type)) {
-      toast({ title: "Error", description: "Only PDF, PNG, and JPG files are allowed", variant: "destructive" });
-      return;
-    }
-
-    // Validate file size (10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      toast({ title: "Error", description: "File size must be less than 10MB", variant: "destructive" });
-      return;
-    }
 
     setIsUploading(true);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      // Build FormData for Server Action (File cannot be passed directly due to client-side serialization)
+      const formData = new FormData();
+      formData.append("file", file);
 
-      const { data: userData } = await supabase
-        .from("profiles")
-        .select("company_id")
-        .eq("id", user.id)
-        .single();
+      // Server-side validation and upload via Server Action
+      console.error("[INVOICE_DIAG] calling_server_action");
+      const result = await uploadInvoice(formData);
+      console.error("[INVOICE_DIAG] server_action_returned", { success: result.success });
 
-      if (!userData?.company_id) return;
+      if (!result.success) {
+        toast({ title: "Error", description: result.error, variant: "destructive" });
+        return;
+      }
 
-      // Upload file to Supabase Storage
-      const fileExt = file.name.split(".").pop();
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-      const filePath = `${userData.company_id}/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("invoices")
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from("invoices")
-        .getPublicUrl(filePath);
-
-      // Create invoice upload record
-      const { data: uploadRecord, error: recordError } = await supabase
-        .from("invoice_uploads")
-        .insert({
-          company_id: userData.company_id,
-          uploaded_by: user.id,
-          file_name: file.name,
-          file_url: urlData.publicUrl,
-          file_type: file.type,
-          file_size: file.size,
-          extraction_status: "pending",
-        })
-        .select()
-        .single();
-
-      if (recordError) throw recordError;
-
-      // Trigger AI extraction (in production, this would be a serverless function)
-      await triggerExtraction(uploadRecord.id);
-
-      toast({ title: "Uploaded!", description: "Invoice uploaded. AI extraction started..." });
+      toast({ title: "Uploaded!", description: "Invoice uploaded successfully." });
       fetchUploads();
       setActiveTab("history");
+
+      // Trigger AI extraction (non-blocking, don't await)
+      extractInvoice(result.uploadId!).then((extractResult) => {
+        if (!extractResult.success && extractResult.error) {
+          toast({
+            title: "Extraction skipped",
+            description: extractResult.error,
+            variant: "destructive",
+          });
+        }
+      }).catch((err) => {
+        toast({
+          title: "Extraction failed",
+          description: err instanceof Error ? err.message : "Unknown error",
+          variant: "destructive",
+        });
+        console.error("[EXTRACT_DIAG] client_extract_error", {
+          errorType: typeof err,
+          safeMessage: err instanceof Error ? err.message : String(err),
+        });
+      });
     } catch (error: unknown) {
+      console.error("[INVOICE_DIAG] client_catch", {
+        isError: error instanceof Error,
+        errorType: typeof error,
+        safeMessage: error instanceof Error ? error.message : String(error),
+      });
       const message = error instanceof Error ? error.message : "Failed to upload file";
       toast({ title: "Error", description: message, variant: "destructive" });
     } finally {
+      console.error("[INVOICE_DIAG] handler_finished");
       setIsUploading(false);
     }
   };
 
+  // Demo/mock extraction — retained for backward compatibility.
+  // This does NOT call any real AI or NVIDIA API. It simulates extraction
+  // with hardcoded sample data so the existing UI flow continues to work.
+  // Phase 2 will replace this with real NVIDIA API integration.
   const triggerExtraction = async (uploadId: string) => {
     try {
-      // In production, this would call a serverless function or edge function
-      // For now, we'll simulate the extraction
       await supabase.from("invoice_uploads").update({ extraction_status: "processing" }).eq("id", uploadId);
 
-      // Simulate AI extraction delay
+      // Simulate AI extraction delay (demo only)
       setTimeout(async () => {
-        // Mock extracted data - in production, call NVIDIA API or similar
+        // Mock extracted data — NOT real AI extraction
         const mockExtracted = {
           tool_name: "Figma Professional",
           amount: 45,
@@ -191,7 +183,7 @@ export default function InvoicesPage() {
           .eq("id", uploadId);
 
         if (!error) {
-          toast({ title: "Extraction Complete", description: "AI extracted data from your invoice" });
+          toast({ title: "Extraction Complete (Demo)", description: "This is simulated demo data, not real AI extraction." });
           fetchUploads();
         }
       }, 3000);
@@ -272,7 +264,7 @@ export default function InvoicesPage() {
       case "processing":
         return { label: "Processing", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400", icon: Sparkles };
       case "completed":
-        return { label: "Completed", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400", icon: CheckCircle };
+        return { label: "Completed", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-blue-400", icon: CheckCircle };
       case "failed":
         return { label: "Failed", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400", icon: AlertCircle };
       default:
@@ -286,7 +278,7 @@ export default function InvoicesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Invoice Upload</h1>
-          <p className="text-muted-foreground mt-1">Upload invoices for AI-powered subscription extraction</p>
+          <p className="text-muted-foreground mt-1">Upload invoices securely to your company workspace</p>
         </div>
       </div>
 
@@ -315,7 +307,7 @@ export default function InvoicesPage() {
                 </CardTitle>
                 <CardDescription>
                   Drag & drop or click to upload a PDF or image of your invoice.
-                  Our AI will extract the tool name, amount, billing cycle, and renewal date.
+                  Files are validated on the server and stored securely.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -341,12 +333,13 @@ export default function InvoicesPage() {
                   <label htmlFor="invoice-upload" className="cursor-pointer">
                     <Upload className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
                     <p className="text-lg font-medium mb-1">Drop invoice here or click to browse</p>
-                    <p className="text-sm text-muted-foreground">PDF, PNG, JPG up to 10MB</p>
+                    <p className="text-sm text-muted-foreground">PDF, PNG, JPG up to 9MB</p>
                   </label>
+
                   {isUploading && (
                     <div className="mt-4 flex items-center justify-center gap-3">
                       <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                      <span>Uploading and processing...</span>
+                      <span>Uploading securely...</span>
                     </div>
                   )}
                 </div>
@@ -358,9 +351,9 @@ export default function InvoicesPage() {
                   </h4>
                   <ul className="text-sm text-muted-foreground space-y-2">
                     <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>Upload your invoice (PDF or image)</li>
-                    <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>AI extracts key subscription details</li>
-                    <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>Review and confirm the extracted data</li>
-                    <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>Add to your subscriptions with one click</li>
+                    <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>File is validated on the server</li>
+                    <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>Invoice is stored under your company workspace</li>
+                    <li className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary"></span>View your upload history below</li>
                   </ul>
                 </div>
               </CardContent>
@@ -380,13 +373,14 @@ export default function InvoicesPage() {
               <CardContent>
                 {previewUploadId && extractedPreview ? (
                   <div className="space-y-4">
-                    <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
+                    <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg border border-yellow-200 dark:border-yellow-800">
                       <div className="flex items-center gap-2 mb-2">
-                        <CheckCircle className="h-5 w-5 text-green-600" />
-                        <span className="font-medium">Extraction Successful</span>
+                        <Sparkles className="h-5 w-5 text-yellow-600" />
+                        <span className="font-medium">Demo Extraction (Simulated)</span>
                       </div>
-                      <p className="text-sm text-green-700 dark:text-green-400">
-                        Review the extracted details below and add to your subscriptions.
+                      <p className="text-sm text-yellow-700 dark:text-yellow-400">
+                        This is simulated demo data, not real AI extraction.
+                        Real NVIDIA API integration is planned for Phase 2.
                       </p>
                     </div>
 
@@ -432,7 +426,7 @@ export default function InvoicesPage() {
                     <Sparkles className="h-16 w-16 mx-auto text-muted-foreground/30 mb-4" />
                     <h3 className="text-lg font-medium mb-2">No extraction to preview</h3>
                     <p className="text-muted-foreground text-sm">
-                      Upload an invoice to see AI-extracted subscription details here.
+                      Upload an invoice to see extracted subscription details here.
                     </p>
                   </div>
                 )}
@@ -502,11 +496,15 @@ export default function InvoicesPage() {
                           )}
 
                           {canCreateSubscription && (
-                            <Button size="sm" className="gap-1" onClick={() => {
-                              setPreviewUploadId(upload.id);
-                              setExtractedPreview(upload.extracted_data);
-                              setActiveTab("upload");
-                            }}>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="gap-1"
+                              onClick={() => {
+                                handleCreateSubscription(upload);
+                                router.push("/dashboard/subscriptions");
+                              }}
+                            >
                               <Plus className="h-3 w-3" />
                               Add
                             </Button>
