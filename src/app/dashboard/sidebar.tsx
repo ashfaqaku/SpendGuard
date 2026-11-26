@@ -75,9 +75,11 @@ export function DashboardSidebar({
         "fixed left-0 top-0 z-40 h-screen bg-card border-r transition-all duration-300 shadow-lg",
         // Desktop: always visible
         "md:flex",
+        // Desktop (lg+): always visible at translate-x-0
+        "lg:translate-x-0",
         // Mobile: hidden off-screen by default, slide in when open
         sidebarOpen ? "translate-x-0" : "-translate-x-full",
-        // Width: mobile always w-64 when open; desktop collapsed/expanded
+        // Width: desktop collapsed/expanded; mobile always w-64 when open
         sidebarOpen ? "w-64" : collapsed ? "w-16" : "w-64"
       )}
     >
