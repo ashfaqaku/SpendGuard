@@ -18,7 +18,6 @@ import {
   FileText,
   Upload,
 } from "lucide-react";
-import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 
@@ -28,6 +27,8 @@ interface SidebarProps {
     user_metadata?: { full_name?: string; avatar_url?: string };
   };
   userRole: string;
+  collapsed: boolean;
+  onCollapseToggle: () => void;
 }
 
 const navigation = [
@@ -39,11 +40,10 @@ const navigation = [
   { name: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
-export function DashboardSidebar({ user, userRole }: SidebarProps) {
+export function DashboardSidebar({ user, userRole, collapsed, onCollapseToggle }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
-  const [collapsed, setCollapsed] = useState(false);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -83,7 +83,7 @@ export function DashboardSidebar({ user, userRole }: SidebarProps) {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={onCollapseToggle}
             className={cn("h-8 w-8", collapsed && "ml-auto")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >

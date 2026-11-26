@@ -106,18 +106,52 @@ If a field is not found, use null. Return ONLY the JSON, no markdown, no explana
   const result = await response.json();
   const content = result.candidates?.[0]?.content?.parts?.[0]?.text || "";
 
-  // Parse JSON from response (handle markdown code blocks if present)
-  const jsonMatch =
+  // Parse JSON from response (handle markdown code blocks and truncated responses)
+  let jsonStr = content;
+
+  // Try to extract from markdown code blocks
+  const codeBlockMatch =
     content.match(/```json\n([\s\S]*?)\n```/) ||
-    content.match(/```\n([\s\S]*?)\n```/) ||
-    content.match(/\{[\s\S]*\}/);
-  const jsonStr = jsonMatch ? jsonMatch[1] || jsonMatch[0] : content;
+    content.match(/```\n([\s\S]*?)\n```/);
+  if (codeBlockMatch) {
+    jsonStr = codeBlockMatch[1] || codeBlockMatch[0];
+  } else {
+    // Fallback: extract from first { to last }
+    const braceMatch = content.match(/\{[\s\S]*\}/);
+    if (braceMatch) {
+      jsonStr = braceMatch[0];
+    }
+  }
+
+  // Try to repair truncated JSON (missing closing brace)
+  let repaired = false;
+  let parsed: ExtractResult["extractedData"] | null = null;
 
   try {
-    return JSON.parse(jsonStr);
+    parsed = JSON.parse(jsonStr);
   } catch {
-    throw new Error(`Failed to parse Gemini response as JSON: ${content}`);
+    // Attempt repair: count open/close braces and add missing closing braces
+    const openCount = (jsonStr.match(/\{/g) || []).length;
+    const closeCount = (jsonStr.match(/\}/g) || []).length;
+    if (openCount > closeCount) {
+      const repairedStr = jsonStr + "}".repeat(openCount - closeCount);
+      try {
+        parsed = JSON.parse(repairedStr);
+        repaired = true;
+      } catch {
+        // Repair failed, will throw below
+      }
+    }
   }
+
+  if (parsed) {
+    if (repaired) {
+      console.error("[EXTRACT_DIAG] json_repaired", { originalLength: jsonStr.length });
+    }
+    return parsed;
+  }
+
+  throw new Error(`Failed to parse Gemini response as JSON: ${content.substring(0, 200)}`);
 }
 
 /**

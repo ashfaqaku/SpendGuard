@@ -1,7 +1,6 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { DashboardSidebar } from "./sidebar";
-import { DashboardHeader } from "./header";
+import { DashboardShell } from "./shell";
 
 export default async function DashboardLayout({
   children,
@@ -58,15 +57,11 @@ export default async function DashboardLayout({
     .single();
 
   return (
-    <div className="min-h-screen bg-background">
-      <DashboardSidebar
-        user={{ email: user.email ?? "", user_metadata: user.user_metadata }}
-        userRole={memberData?.role ?? "member"}
-      />
-      <div className="lg:pl-64">
-        <DashboardHeader user={{ email: user.email ?? "", user_metadata: user.user_metadata }} />
-        <main className="p-4 md:p-6 lg:p-8">{children}</main>
-      </div>
-    </div>
+    <DashboardShell
+      user={{ email: user.email ?? "", user_metadata: user.user_metadata }}
+      userRole={memberData?.role ?? "member"}
+    >
+      {children}
+    </DashboardShell>
   );
 }
