@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Bell, Moon, Sun, Settings, LogOut, User, Shield } from "lucide-react";
+import { Bell, Moon, Sun, Settings, LogOut, User, Shield, Menu } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
 
@@ -22,9 +22,10 @@ interface HeaderProps {
     email: string;
     user_metadata?: { full_name?: string; avatar_url?: string };
   };
+  onMenuToggle?: () => void;
 }
 
-export function DashboardHeader({ user }: HeaderProps) {
+export function DashboardHeader({ user, onMenuToggle }: HeaderProps) {
   const router = useRouter();
   const supabase = createClient();
   const { theme, setTheme } = useTheme();
@@ -52,6 +53,12 @@ export function DashboardHeader({ user }: HeaderProps) {
     <header className="sticky top-0 z-30 h-16 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
       <div className="container mx-auto flex h-full items-center justify-between px-4 md:px-6">
         <div className="flex items-center gap-4">
+          {/* Mobile hamburger menu */}
+          {onMenuToggle && (
+            <Button variant="ghost" size="icon" onClick={onMenuToggle} className="md:hidden">
+              <Menu className="h-5 w-5" />
+            </Button>
+          )}
           <h1 className="text-lg font-semibold hidden sm:block">Dashboard</h1>
         </div>
 

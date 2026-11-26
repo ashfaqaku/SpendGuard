@@ -17,6 +17,7 @@ import {
   ChevronRight,
   FileText,
   Upload,
+  X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,8 @@ interface SidebarProps {
   userRole: string;
   collapsed: boolean;
   onCollapseToggle: () => void;
+  sidebarOpen: boolean;
+  onSidebarToggle: () => void;
 }
 
 const navigation = [
@@ -40,7 +43,14 @@ const navigation = [
   { name: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
-export function DashboardSidebar({ user, userRole, collapsed, onCollapseToggle }: SidebarProps) {
+export function DashboardSidebar({
+  user,
+  userRole,
+  collapsed,
+  onCollapseToggle,
+  sidebarOpen,
+  onSidebarToggle,
+}: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
@@ -62,8 +72,13 @@ export function DashboardSidebar({ user, userRole, collapsed, onCollapseToggle }
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 h-screen bg-card border-r transition-all duration-200",
-        collapsed ? "w-16" : "w-64"
+        "fixed left-0 top-0 z-40 h-screen bg-card border-r transition-all duration-300 shadow-lg",
+        // Desktop: always visible
+        "md:flex",
+        // Mobile: hidden off-screen by default, slide in when open
+        sidebarOpen ? "translate-x-0" : "-translate-x-full",
+        // Width: mobile always w-64 when open; desktop collapsed/expanded
+        sidebarOpen ? "w-64" : collapsed ? "w-16" : "w-64"
       )}
     >
       <div className="flex h-full flex-col">
@@ -84,11 +99,23 @@ export function DashboardSidebar({ user, userRole, collapsed, onCollapseToggle }
             variant="ghost"
             size="icon"
             onClick={onCollapseToggle}
-            className={cn("h-8 w-8", collapsed && "ml-auto")}
+            className={cn("h-8 w-8", collapsed && "ml-auto", "md:block")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </Button>
+          {/* Mobile close button */}
+          {sidebarOpen && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onSidebarToggle}
+              className="h-8 w-8 md:hidden"
+              aria-label="Close sidebar"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
         {/* Navigation */}
