@@ -21,6 +21,7 @@ const nextConfig = {
       bodySizeLimit: "10mb",
     },
   },
+  productionBrowserSourceMaps: false,
 };
 
 export default nextConfig;
