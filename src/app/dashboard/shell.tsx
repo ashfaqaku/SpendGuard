@@ -22,7 +22,7 @@ export function DashboardShell({ children, user, userRole }: DashboardShellProps
       {/* Mobile backdrop - covers entire screen behind sidebar */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm md:hidden transition-opacity duration-300"
+          className="fixed inset-0 z-40 bg-black/50 md:hidden transition-opacity duration-300"
           onClick={() => setSidebarOpen(false)}
         />
       )}

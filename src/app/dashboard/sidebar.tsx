@@ -72,7 +72,7 @@ export function DashboardSidebar({
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-60 h-screen bg-card border-r shadow-lg",
+        "fixed left-0 top-0 z-50 h-screen bg-background border-r shadow-lg",
         "transition-all duration-300 ease-in-out",
         // Desktop: always visible at translate-x-0
         "md:flex lg:translate-x-0",
