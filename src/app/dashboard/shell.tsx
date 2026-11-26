@@ -19,10 +19,10 @@ export function DashboardShell({ children, user, userRole }: DashboardShellProps
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Mobile backdrop - closes sidebar when clicked */}
+      {/* Mobile backdrop - covers entire screen behind sidebar */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm md:hidden transition-opacity duration-300"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -36,6 +36,7 @@ export function DashboardShell({ children, user, userRole }: DashboardShellProps
         onSidebarToggle={() => setSidebarOpen((prev) => !prev)}
       />
 
+      {/* Main content area - dynamic left padding based on sidebar state */}
       <div className={`transition-all duration-300 ${collapsed ? "lg:pl-16" : "lg:pl-64"}`}>
         <DashboardHeader
           user={user}

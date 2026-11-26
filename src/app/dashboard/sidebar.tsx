@@ -72,15 +72,14 @@ export function DashboardSidebar({
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 h-screen bg-card border-r transition-all duration-300 shadow-lg",
-        // Desktop: always visible
-        "md:flex",
-        // Desktop (lg+): always visible at translate-x-0
-        "lg:translate-x-0",
-        // Mobile: hidden off-screen by default, slide in when open
-        sidebarOpen ? "translate-x-0" : "-translate-x-full",
+        "fixed left-0 top-0 z-60 h-screen bg-card border-r shadow-lg",
+        "transition-all duration-300 ease-in-out",
+        // Desktop: always visible at translate-x-0
+        "md:flex lg:translate-x-0",
+        // Mobile: hidden off-screen when closed, slide in when open
+        !sidebarOpen ? "-translate-x-full" : "translate-x-0",
         // Width: desktop collapsed/expanded; mobile always w-64 when open
-        sidebarOpen ? "w-64" : collapsed ? "w-16" : "w-64"
+        collapsed ? "w-16" : "w-64"
       )}
     >
       <div className="flex h-full flex-col">
@@ -97,6 +96,7 @@ export function DashboardSidebar({
               <span className="text-xl font-bold">SpendGuard</span>
             </Link>
           )}
+          {/* Desktop collapse toggle */}
           <Button
             variant="ghost"
             size="icon"
