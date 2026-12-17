@@ -37,6 +37,7 @@ All 5 phases complete. Deployment phase in progress.
 **Pending Issues:**
 - **`subscriptions` table GRANT permission missing:** Need to grant INSERT/SELECT/UPDATE/DELETE on `public.subscriptions` to authenticated role in production Supabase.
 - **GRANT permissions on `team_members`, `invitations`, `profiles`:** Required for production database.
+- **Role CHECK widened:** Run `supabase/fix-team-member-role-check.sql` so `team_members.role` and `invitations.role` allow `owner`/`viewer` in addition to `admin`/`member` (docs and app already reference all four roles).
 - No new features to be implemented unless specifically requested.
 
 **Key IDs:**

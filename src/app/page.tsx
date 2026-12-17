@@ -61,26 +61,16 @@ export default function HomePage() {
                 </Button>
               </Link>
             </div>
-            <p className="mt-4 text-sm text-muted-foreground">
-              No credit card required · 14-day free trial · Cancel anytime
-            </p>
           </div>
         </div>
       </section>
 
-      {/* Trust Indicators */}
+      {/* Portfolio note */}
       <section className="py-12 border-y">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-wrap items-center justify-center gap-8 text-muted-foreground/60">
-            <span className="text-sm font-medium">Trusted by teams at</span>
-            <div className="flex items-center gap-6 text-xs font-medium uppercase tracking-wider">
-              <span>Acme Digital</span>
-              <span>TechStart Inc</span>
-              <span>DesignLab Agency</span>
-              <span>GrowthCo</span>
-              <span>InnovateLabs</span>
-            </div>
-          </div>
+        <div className="container mx-auto px-4 text-center">
+          <p className="text-sm text-muted-foreground">
+            Portfolio project by Ashfaq &mdash; Next.js 14, Supabase, FastAPI, NVIDIA NIM
+          </p>
         </div>
       </section>
 
@@ -117,8 +107,8 @@ export default function HomePage() {
               },
               {
                 icon: Shield,
-                title: "Renewal Alerts",
-                description: "Get email notifications 7 days before renewals. Never get surprised by an unexpected charge again.",
+                title: "Renewal Alerts (Coming soon)",
+                description: "Get notified before renewals. Email alerts are planned for the next release.",
               },
               {
                 icon: BarChart3,
@@ -167,9 +157,9 @@ export default function HomePage() {
       <section id="pricing" className="py-20 md:py-28">
         <div className="container mx-auto px-4">
           <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Simple, transparent pricing</h2>
+            <h2 className="text-3xl md:text-4xl font-bold mb-4">Planned pricing (demo)</h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              All plans include a 14-day free trial. No credit card required.
+              Pricing shown is illustrative for this portfolio demo. No checkout is implemented.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
@@ -241,14 +231,21 @@ export default function HomePage() {
         <div className="container mx-auto px-4 text-center">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">Ready to take control of your SaaS spend?</h2>
           <p className="text-lg md:text-xl text-primary-foreground/80 mb-8 max-w-2xl mx-auto">
-            Join hundreds of teams saving thousands on unused subscriptions. Start your free trial today.
+            Portfolio project by Ashfaq &mdash; Next.js 14, Supabase, FastAPI, NVIDIA NIM.
           </p>
-          <Link href="/signup">
-            <Button size="lg" variant="secondary" className="gap-2">
-              <TrendingUp className="h-4 w-4" />
-              Start Free Trial
-            </Button>
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link href="/signup">
+              <Button size="lg" variant="secondary" className="gap-2">
+                <TrendingUp className="h-4 w-4" />
+                Try the Demo
+              </Button>
+            </Link>
+            <a href="https://github.com/ashfaqaku/SpendGuard" target="_blank" rel="noopener noreferrer">
+              <Button size="lg" variant="outline" className="gap-2">
+                View on GitHub
+              </Button>
+            </a>
+          </div>
         </div>
       </section>
 

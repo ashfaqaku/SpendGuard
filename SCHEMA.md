@@ -464,7 +464,7 @@ function generateSlug(name: string): string {
 > |---|---|
 > | table `profiles` | table **`users`** |
 > | `companies.owner_id` | ❌ **no** `owner_id` column |
-> | `team_members.role = 'owner'` | ❌ CHECK allows only `'admin'` / `'member'` |
+> | `team_members.role = 'owner'` | ✅ CHECK allows `'owner'`, `'admin'`, `'member'`, `'viewer'` (see `supabase/fix-team-member-role-check.sql`) |
 > | trigger `handle_new_user` on `auth.users` | ❌ **no such trigger** |
 >
 > The application code has been aligned to the deployed schema: every
