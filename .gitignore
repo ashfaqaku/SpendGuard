@@ -23,8 +23,18 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
+.env*
 .env
+
+# virtual environments
+.venv
+venv
+invoice-service/.venv
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
 
 # vercel
 .vercel
